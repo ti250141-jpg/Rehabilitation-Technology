@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>見やすさ調整アシスタント</title>
+<style>
+:root {
+  --bg:#f3f5f8; --panel:#fff; --ink:#202938; --muted:#5d6878;
+  --line:#d7dde6; --accent:#245da8; --focus:#ffbf47;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif; line-height:1.55;
+}
+header { background:#173b68; color:white; padding:20px max(18px,calc((100% - 1180px)/2)); }
+header h1 { margin:0 0 4px; font-size:clamp(1.35rem,3vw,1.9rem); }
+header p { margin:0; color:#e4edf8; }
+main { max-width:1180px; margin:22px auto; padding:0 16px 32px; }
+.layout { display:grid; grid-template-columns:minmax(260px,340px) minmax(0,1fr); gap:18px; align-items:start; }
+.layout.settings-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 2px 8px #1c2b3d0b; min-width:0; }
+h2 { font-size:1.12rem; margin:0 0 14px; }
+h3 { font-size:1rem; margin:18px 0 8px; }
+.control { margin:15px 0; }
+.control-head { display:flex; justify-content:space-between; gap:10px; align-items:center; margin-bottom:5px; }
+label { font-weight:650; }
+output { font-variant-numeric:tabular-nums; color:var(--muted); min-width:3.5em; text-align:right; }
+input[type=range] { width:100%; accent-color:var(--accent); min-height:28px; }
+.help { color:var(--muted); font-size:.88rem; margin:5px 0 0; }
+button, input[type=url] { font:inherit; border-radius:8px; min-height:42px; }
+button { border:1px solid var(--accent); background:var(--accent); color:white; padding:8px 14px; cursor:pointer; font-weight:650; }
+button.secondary { background:white; color:var(--accent); }
+button:focus-visible, input:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.url-row { display:flex; gap:8px; }
+.url-row input { flex:1; min-width:0; padding:8px 10px; border:1px solid var(--line); }
+.status { font-size:.88rem; color:var(--muted); min-height:1.5em; margin-top:7px; }
+.preview-top { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+.preview-top h2 { margin:0; }
+.preview-wrap {
+  position:relative; width:100%; height:570px; overflow:hidden;
+  border:1px solid var(--line); border-radius:10px; background:white;
+}
+.preview-content { width:100%; height:100%; display:block; border:0; }
+.sample { padding:24px; color:#172033; background:#fff; overflow:auto; }
+.sample .hero { padding:22px; border-radius:10px; background:#e7eef8; }
+.sample h1 { font-size:1.7rem; margin:0 0 8px; }
+.sample .tag { display:inline-block; padding:4px 9px; background:#f6d56c; border-radius:5px; font-weight:700; }
+.sample .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
+.sample .card { border:1px solid #bbc5d3; border-radius:9px; padding:14px; }
+.sample .red { color:#b3261e; font-weight:700; }
+.sample .green { color:#187044; font-weight:700; }
+.sample a { color:#064f9e; text-decoration:underline; }
+.sample button { margin-top:8px; }
+.preview-note { font-size:.86rem; color:var(--muted); margin:10px 0 0; }
+.warning { border-left:4px solid #b7791f; background:#fff8e8; padding:10px 12px; border-radius:5px; font-size:.9rem; margin-top:16px; }
+footer { max-width:1180px; padding:0 16px 28px; margin:auto; color:var(--muted); font-size:.85rem; }
+.preview-stage {
+  width: 100%;
+  height: 100%;
+  filter: none;
+}
+.preview-content {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 0;
+}
+[hidden] {
+  display: none !important;
+}
+.preset-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.preset-buttons button {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px;
+  font-size: 0.9rem;
+}
+/* スクロールしても画面上部に残る設定ボタン */
+.settings-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background: var(--bg);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 設定ボタン */
+#toggleSettings {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* 設定画面 */
+#settingsPanel {
+  margin-bottom: 18px;
+}
+.url-panel {
+  max-width: 1180px;
+  margin: 12px auto;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.url-panel h3 {
+  margin-top: 0;
+}
+@media (max-width:800px) {
+  .layout { grid-template-columns:1fr; }
+  .preview-wrap { height:440px; }
+}
+@media (max-width:430px) {
+  header { padding:16px; }
+  main { margin-top:14px; padding:0 10px 24px; }
+  .panel { padding:14px; }
+  .url-row { flex-direction:column; }
+  .sample { padding:15px; }
+  .sample .cards { grid-template-columns:1fr; }
+  .preset-buttons {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>見やすさ調整アシスタント</h1>
+  <p>Webページの色合い・コントラスト・明るさを調整します。</p>
+</header>
+
+<div class="settings-sticky">
+  <button type="button" id="toggleSettings"
+          aria-expanded="false" aria-controls="settingsPanel">
+    設定を開く
+  </button>
+</div>
+
+<div class="url-panel">
+  <label for="pageUrl">
+    WebページのURL<span class="help"> (URLを入力すると、外部Webページを表示します)</span>
+  </label> 
+  <div class="url-row">
+    <input id="pageUrl" type="url"
+           placeholder="https://example.com" inputmode="url">
+    <button id="loadPage" type="button">表示</button>
+  </div>
+</div>
+
+<main>
+<div class="layout settings-collapsed">
+<div id="settingsPanel" hidden>
+<section class="panel" aria-labelledby="settings-title">
+    <h2 id="settings-title">表示設定</h2>
+    <p class="help">スライダーを動かすと、表示中のページ全体に調整が反映されます。</p>
+
+    <div class="control">
+      <div class="control-head"><label for="red">赤（R）</label><output id="redVal" for="red">100%</output></div>
+      <input id="red" type="range" min="0" max="200" value="100" step="1">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="green">緑（G）</label><output id="greenVal" for="green">100%</output></div>
+      <input id="green" type="range" min="0" max="200" value="100" step="1">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="blue">青（B）</label><output id="blueVal" for="blue">100%</output></div>
+      <input id="blue" type="range" min="0" max="200" value="100" step="1">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="contrast">コントラスト</label><output id="contrastVal" for="contrast">100%</output></div>
+      <input id="contrast" type="range" min="50" max="200" value="100" step="1">
+    </div>
+    <div class="control">
+      <div class="control-head"><label for="brightness">明るさ</label><output id="brightnessVal" for="brightness">100%</output></div>
+      <input id="brightness" type="range" min="50" max="200" value="100" step="1">
+    </div>
+
+    <div class="actions">
+      <button type="button" id="reset" class="secondary">初期設定に戻す</button>
+    </div>
+  </section>
+  </div>
+
+  <section class="panel" aria-labelledby="preview-title">
+    <div class="preview-top">
+      <h2 id="preview-title">Webページ表示</h2>
+      <button type="button" class="secondary" id="showSample">サンプルに戻す</button>
+    </div>
+    <div class="preview-wrap">
+      <div class="preview-stage" id="previewStage">
+        <div class="preview-content sample" id="sample">
+          <div class="hero">
+            <span class="tag">サンプルページ</span>
+            <h1>情報を見つけやすいWebページ</h1>
+            <p>色の違いだけに頼らず、文字や形でも情報を伝えることが大切です。</p>
+          </div>
+          <h2 style="margin-top:22px">お知らせ</h2>
+          <p class="red">● 重要なお知らせ：申込期限が近づいています。</p>
+          <p class="green">● 受付中：イベントへの参加を受け付けています。</p>
+          <div class="cards">
+            <div class="card"><h3>利用案内</h3><p>サービスの利用方法を確認できます。</p><a href="#">詳しく見る</a></div>
+            <div class="card"><h3>お問い合わせ</h3><p>困ったときはこちらからご連絡ください。</p><button type="button">問い合わせる</button></div>
+          </div>
+        </div>
+        <iframe class="preview-content" id="pageFrame" title="外部Webページ" hidden></iframe>
+      </div>
+    </div>
+    <p class="preview-note">※外部ページはこの枠内に表示されます。ページのスクロールやリンク操作も枠内で行えます。</p>
+  </section>
+</div>
+</main>
+<footer>
+  <!--この試作版はHTML・CSS・JavaScriptのみで構成されています。RGBスライダーはCSSフィルターで色合いを近似調整します。厳密なRGB各チャンネルの画素単位の補正とは異なります。-->
+  このプロトタイプ版は、HTML・CSS・JavaScriptのみで構成されています。
+</footer>
+
+<script>
+(() => {
+  const ids = ["red", "green", "blue", "contrast", "brightness"];
+  const defaults = {red:100, green:100, blue:100, contrast:100, brightness:100};
+  const sample = document.getElementById("sample");
+  const frame = document.getElementById("pageFrame");
+  const status = document.getElementById("status");
+  const previewStage = document.getElementById("previewStage");
+  const toggleSettings = document.getElementById("toggleSettings");
+  const settingsPanel = document.getElementById("settingsPanel");
+  const layout = document.querySelector(".layout");
+
+  let grayscaleMode = false;
+
+  function applyFilter() {
+    const v = {};
+    ids.forEach(id => {
+      v[id] = Number(document.getElementById(id).value);
+      document.getElementById(id + "Val").textContent = v[id] + "%";
+    });
+
+    /*
+      CSS filterにはRGBチャンネル別のmatrix関数がないため、
+      R/G/Bの差を色相・彩度・明るさへ変換して色調を近似する。
+      RGBがすべて100%なら hue-rotate(0) saturate(100%) brightness(100%)。
+    */
+    const r = v.red / 100;
+    const g = v.green / 100;
+    const b = v.blue / 100;
+    const average = (r + g + b) / 3;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const spread = max - min;
+
+    // RGBの偏りから色相の変化量を算出
+    const hue = Math.round((g - b) * 60 + (b - r) * 30);
+    // RGBの差が大きいほど彩度を調整
+    const saturation = Math.max(0, Math.min(300, 100 + spread * 100));
+    // RGB全体の平均値を明るさに反映
+    const rgbBrightness = Math.max(0, Math.min(200, average * 100));
+    const brightness = (rgbBrightness / 100) * (v.brightness / 100);
+
+    const filterValue =
+      `grayscale(${grayscaleMode ? 100 : 0}%) ` +
+      `hue-rotate(${hue}deg) saturate(${saturation}%) ` +
+      `brightness(${brightness}) contrast(${v.contrast}%)`;
+
+    // iframe要素にfilterを指定することで、別ドメインのページも
+    // iframe内の描画結果を一枚の表示としてフィルター処理する。
+    //sample.style.filter = filterValue;
+    //frame.style.filter = filterValue;
+    previewStage.style.filter = filterValue;
+  }
+
+  // 色覚特性別の設定例
+const presets = {
+  protan: {
+    red: 90,
+    green: 110,
+    blue: 110,
+    contrast: 110,
+    brightness: 100
+  },
+
+  deutan: {
+    red: 110,
+    green: 90,
+    blue: 110,
+    contrast: 110,
+    brightness: 100
+  },
+
+  tritan: {
+    red: 110,
+    green: 110,
+    blue: 90,
+    contrast: 110,
+    brightness: 100
+  },
+
+  achroma: {
+    red: 100,
+    green: 100,
+    blue: 100,
+    contrast: 120,
+    brightness: 100
+  }
+};
+
+
+toggleSettings.addEventListener("click", () => {
+  const isOpen = !settingsPanel.hidden;
+
+  settingsPanel.hidden = isOpen;
+
+  // 設定画面の開閉に応じてレイアウトを変更
+  layout.classList.toggle("settings-collapsed", isOpen);
+
+  toggleSettings.textContent = isOpen
+    ? "設定を開く"
+    : "設定を閉じる";
+
+  toggleSettings.setAttribute(
+    "aria-expanded",
+    String(!isOpen)
+  );
+});
+
+// プリセットボタンのイベント設定
+document.querySelectorAll("[data-preset]").forEach(button => {
+  button.addEventListener("click", () => {
+    const presetName = button.dataset.preset;
+    const settings = presets[presetName];
+
+    ids.forEach(id => {
+      document.getElementById(id).value = settings[id];
+    });
+
+    grayscaleMode = (presetName === "achroma");
+
+    applyFilter();
+
+    status.textContent =
+      button.textContent + "の設定を適用しました。";
+  });
+});
+
+  ids.forEach(id => {
+    document.getElementById(id).addEventListener("input", applyFilter);
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    ids.forEach(id => document.getElementById(id).value = defaults[id]);
+    grayscaleMode = false;
+    applyFilter();
+    status.textContent = "すべての設定を初期値に戻しました。";
+  });
+
+  function showSample() {
+    frame.hidden = true;
+    frame.removeAttribute("src");
+    sample.hidden = false;
+    applyFilter();
+    status.textContent = "サンプルページを表示しています。";
+  }
+  document.getElementById("showSample").addEventListener("click", showSample);
+
+  document.getElementById("loadPage").addEventListener("click", () => {
+    const input = document.getElementById("pageUrl");
+    let url;
+    try {
+      url = new URL(input.value.trim());
+      if (!["http:", "https:"].includes(url.protocol)) throw new Error();
+    } catch {
+      status.textContent = "http:// または https:// で始まる正しいURLを入力してください。";
+      input.focus();
+      return;
+    }
+
+    // サンプルを隠し、同じ表示領域に外部ページを読み込む。
+    sample.hidden = true;
+    frame.hidden = false;
+    frame.src = url.href;
+    applyFilter();
+    status.textContent = "外部ページを読み込んでいます。フィルターは読み込み後の表示にも適用されます。";
+  });
+
+  applyFilter();
+})();
+</script>
+</body>
+</html>
